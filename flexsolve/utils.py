@@ -12,7 +12,7 @@ __all__ = ('pick_best_solution', 'wegstein_iter',
            'aitken_iter', 'array_wegstein_iter', 'scalar_wegstein_iter',
            'array_aitken_iter', 'scalar_aitken_iter', 'not_within_bounds',
            'iteration_is_getting_stuck', 'bisect', 'false_position_iter',
-           'IQ_iter', 'fixedpoint_converged')
+           'IQ_iter', 'fixedpoint_converged', 'anderson_iter')
 
 np.seterr(divide='raise', invalid='raise')
 
@@ -172,6 +172,26 @@ def array_aitken_iter(x, gg, dxg, dgg_g):
         if np.abs(di) > 1e-16 and np.abs(dxgi) < 1e16: 
             x_new[i] = x[i] - dxgi * dxgi / di
     return x_new
+
+# Anderson
+
+@njit(cache=True)
+def anderson_iter(xk, gk, rk, dG, dR, mk, damping, rcond, lb, ub):
+    """
+    Return next guess according to Type II Anderson acceleration 
+    (Walker & Ni, 2011). Rows of `dG` and `dR` are differences between 
+    consecutive function evaluations and residuals, respectively; only the
+    first `mk` rows are used.
+    
+    """
+    if mk:
+        dRk = dR[:mk]
+        gamma = np.linalg.lstsq(dRk.T, rk, rcond)[0]
+        x = gk - gamma @ dG[:mk]
+        if damping != 1.0: x -= (1. - damping) * (rk - gamma @ dRk)
+    else:
+        x = xk + damping * rk
+    return np.minimum(np.maximum(x, lb), ub)
 
 # %% Bounded solvers
 

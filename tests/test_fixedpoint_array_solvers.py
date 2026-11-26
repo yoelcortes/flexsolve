@@ -73,7 +73,12 @@ def test_fixedpoint_array_solvers():
     assert_allclose(solution, real_solution)
     p.archive('Fixed point')
     
-    assert p.sizes() == {'Wegstein': 5, 'Aitken': 5, 'Fixed point': 194}
+    solution = flx.anderson(p, feed, convergenceiter=4, xtol=1e-8, maxiter=200)
+    assert_allclose(feed, original_feed)
+    assert_allclose(solution, real_solution)
+    p.archive('Anderson')
+    
+    assert p.sizes() == {'Wegstein': 5, 'Aitken': 5, 'Fixed point': 194, 'Anderson': 4}
     
   
 def test_fixedpoint_array_solvers2():
@@ -123,6 +128,36 @@ def test_fixedpoint_array_solvers2():
                              'Fixed point': 191, 'Fixed point early termination': 191}
     
   
+def test_anderson_array_solver():
+    original_feed = feed.copy()
+    p = flx.Profiler(f2)
+    
+    solution = flx.anderson(p, feed, xtol=1e-8, maxiter=200)
+    assert_allclose(feed, original_feed)
+    assert_allclose(solution, real_solution2)
+    p.archive('Anderson')
+    
+    solution = flx.anderson(p, feed, convergenceiter=4, xtol=1e-8, maxiter=200)
+    assert_allclose(feed, original_feed)
+    assert_allclose(solution, real_solution2)
+    p.archive('Anderson with convergence check')
+    
+    solution = flx.anderson(p, feed, xtol=1e-8, maxiter=200, memory=2, damping=0.7)
+    assert_allclose(feed, original_feed)
+    assert_allclose(solution, real_solution2)
+    p.archive('Anderson damped')
+    
+    with pytest.raises(RuntimeError):
+        flx.anderson(f2, feed, xtol=1e-8, maxiter=5)
+    
+    solution = flx.anderson(f2, feed, xtol=1e-8, maxiter=10, checkiter=False)
+    assert_allclose(solution, real_solution2, rtol=1e-3)
+    
+    assert p.sizes() == {'Anderson': 13, 
+                         'Anderson with convergence check': 13,
+                         'Anderson damped': 10}
+    
+  
 def test_conditional_fixedpoint_array_solvers():
     original_feed = feed.copy()
     
@@ -148,5 +183,10 @@ def test_conditional_fixedpoint_array_solvers():
     assert_allclose(solution, real_solution)
     p.archive('Fixed point')
     
-    assert p.sizes() == {'Wegstein': 5, 'Aitken': 5, 'Fixed point': 194}
+    solution = flx.conditional_anderson(p, feed)
+    assert_allclose(feed, original_feed)
+    assert_allclose(solution, real_solution)
+    p.archive('Anderson')
+    
+    assert p.sizes() == {'Wegstein': 5, 'Aitken': 5, 'Fixed point': 194, 'Anderson': 4}
     

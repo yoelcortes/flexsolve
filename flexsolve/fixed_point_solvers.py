@@ -15,6 +15,8 @@ __all__ = ('fixed_point',
            'conditional_wegstein',
            'aitken',
            'conditional_aitken',
+           'anderson',
+           'conditional_anderson',
 ) 
 
 iteration_history = []
@@ -54,8 +56,7 @@ def GPacceleration(
             if iter > convergenceiter and mean > errors.mean():
                 if checkconvergence: utils.raise_convergence_error()
                 else: return x1
-            errors = np.roll(errors, shift=1)
-            errors[-1] = mean
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
         x0 = x1
     if checkiter: utils.raise_iter_error()
     return x1
@@ -76,8 +77,7 @@ def fixed_point(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
             if iter > convergenceiter and mean > errors.mean():
                 if checkconvergence: utils.raise_convergence_error()
                 else: return x1
-            errors = np.roll(errors, shift=1)
-            errors[-1] = mean
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
         x0 = x1
     if checkiter: utils.raise_iter_error()
     return x1
@@ -118,8 +118,7 @@ def wegstein(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
             if iter > convergenceiter and mean > errors.mean():
                 if checkconvergence: utils.raise_convergence_error()
                 else: return x1
-            errors = np.roll(errors, shift=1)
-            errors[-1] = mean
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
     if checkiter: utils.raise_iter_error()
     return x1
 
@@ -167,8 +166,7 @@ def aitken(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
             if iter > convergenceiter and mean > errors.mean():
                 if checkconvergence: utils.raise_convergence_error()
                 else: return x
-            errors = np.roll(errors, shift=1)
-            errors[-1] = mean
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
     if checkiter: utils.raise_iter_error()
     return x
 
@@ -188,3 +186,106 @@ def conditional_aitken(f, x):
         gg, condition = f(g)
         x = aitken_iter(x, gg, x - g, gg - g)
     return x
+
+def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
+             checkconvergence=True, convergenceiter=0, subset=0, *, 
+             lb=-float('inf'), ub=float('inf'), rtol=0, memory=5, 
+             damping=1.0, rcond=1e-12):
+    """
+    Iterative solver with Type II Anderson acceleration.
+    
+    Parameters
+    ----------
+    memory : int, optional
+        Maximum number of previous iterations used for extrapolation. 
+        Defaults to 5.
+    damping : float, optional
+        Mixing (relaxation) parameter between 0 and 1. A value of 1 means 
+        no damping. Defaults to 1.
+    rcond : float, optional
+        Cut-off ratio for small singular values in the least-squares 
+        problem. Defaults to 1e-12.
+    
+    Notes
+    -----
+    Anderson acceleration solves the least-squares problem 
+    min ||r_k - dR_k gamma|| at each iteration, where dR_k holds the 
+    differences of the last `memory` residuals (r = f(x) - x). The next guess 
+    is x_{k+1} = g_k - dG_k gamma - (1 - damping) (r_k - dR_k gamma), where 
+    dG_k holds the differences of the last `memory` function evaluations.
+    If a function evaluation fails, the history is reset and a plain 
+    fixed-point step is taken instead.
+    
+    References
+    ----------
+    [1] Walker, H. F.; Ni, P. Anderson Acceleration for Fixed-Point 
+    Iterations. SIAM J. Numer. Anal. 2011, 49 (4), 1715-1735.
+    
+    """
+    shape = x.shape
+    errors = np.zeros(convergenceiter)
+    xk = x.astype(np.float64).ravel()
+    gk = f(xk.reshape(shape), *args).astype(np.float64).ravel()
+    rk = gk - xk
+    n = xk.size
+    dG = np.zeros((memory, n))
+    dR = np.zeros((memory, n))
+    count = 0
+    fixedpoint_converged = utils.fixedpoint_converged
+    for iter in range(maxiter):
+        e = np.abs(rk)
+        if fixedpoint_converged(xk, e, xtol, rtol, subset): return gk.reshape(shape)
+        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub)
+        try: 
+            g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
+        except: # pragma: no cover
+            count = 0 # Reset history
+            x1 = gk.copy()
+            g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
+        r1 = g1 - x1
+        i = count % memory
+        dG[i] = g1 - gk
+        dR[i] = r1 - rk
+        count += 1
+        xk = x1
+        gk = g1
+        rk = r1
+        if convergenceiter:
+            mean = utils.mean(e)
+            if iter > convergenceiter and mean > errors.mean():
+                if checkconvergence: utils.raise_convergence_error()
+                else: return gk.reshape(shape) # Last function evaluation (consistent with fixed_point)
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
+    if checkiter: utils.raise_iter_error()
+    return gk.reshape(shape) # Last function evaluation (consistent with fixed_point)
+
+def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'), 
+                         memory=5, damping=1.0, rcond=1e-12):
+    """Conditional iterative solver with Type II Anderson acceleration."""
+    shape = x.shape
+    xk = x.astype(np.float64).ravel()
+    gk, condition = f(xk.reshape(shape))
+    gk = gk.astype(np.float64).ravel()
+    rk = gk - xk
+    n = xk.size
+    dG = np.zeros((memory, n))
+    dR = np.zeros((memory, n))
+    count = 0
+    while condition:
+        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub)
+        try: 
+            g1, condition = f(x1.reshape(shape))
+        except: # pragma: no cover
+            count = 0 # Reset history
+            x1 = gk.copy()
+            g1, condition = f(x1.reshape(shape))
+        g1 = g1.astype(np.float64).ravel()
+        r1 = g1 - x1
+        i = count % memory
+        dG[i] = g1 - gk
+        dR[i] = r1 - rk
+        count += 1
+        xk = x1
+        gk = g1
+        rk = r1
+    return gk.reshape(shape)
