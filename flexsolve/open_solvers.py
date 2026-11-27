@@ -40,7 +40,7 @@ def secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
                                     xtol, ytol, args, maxiter-iter,
                                     checkroot, checkiter, False)
         if y1 == y0: # pragma: no cover
-            if checkroot or checkiter: utils.raise_tol_error()
+            if checkroot: utils.raise_tol_error()
             else: return x1
         xi0 = x1
         x1 = x0 - y1*dx/(y1-y0)
@@ -82,7 +82,7 @@ def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
                 return IQ_interpolation(f, x0, x1, y0, y1, None,
                                         xtol, ytol, args, maxiter-iter,
                                         checkroot, False)
-            if checkroot or checkiter: utils.raise_tol_error()
+            if checkroot: utils.raise_tol_error()
             else: return x1
         if inbounds:
             if oscillating:
@@ -106,7 +106,7 @@ def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
                 return IQ_interpolation(f, x1, x0, y0, y1, None,
                                         xtol, ytol, args, maxiter-iter,
                                         checkroot, False)
-            if checkroot or checkiter: utils.raise_tol_error()
+            if checkroot: utils.raise_tol_error()
             else: return x1
         if inbounds:
             if oscillating:
