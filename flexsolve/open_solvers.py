@@ -28,8 +28,8 @@ def secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
     abs_ = abs
     if abs_(y0) < ytol: return x0
     xi0 = x0
+    y1 = f(x1, *args)
     for iter in range(maxiter): 
-        y1 = f(x1, *args)
         xtol_satisfied = abs_(dx) < xtol
         ytol_satisfied = abs_(y1) < ytol
         if ytol_satisfied or xtol_satisfied: 
@@ -47,6 +47,7 @@ def secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
         dx = x1-x0 
         x0 = x1
         y0 = y1
+        y1 = f(x1, *args)
     if checkiter: utils.raise_iter_error()
     return x1
 
@@ -107,7 +108,7 @@ def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
                                         xtol, ytol, args, maxiter-iter,
                                         checkroot, False)
             if checkroot: utils.raise_tol_error()
-            else: return x1
+            else: return x0
         if inbounds:
             if oscillating:
                 return IQ_interpolation(f, x1, x0, y0, y1, None,
@@ -121,4 +122,4 @@ def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
         dx = x1 - x0
         y0 = y1
     if checkiter: utils.raise_iter_error()
-    return x1
+    return x0

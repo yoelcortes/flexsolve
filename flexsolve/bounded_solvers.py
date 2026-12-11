@@ -102,8 +102,8 @@ def false_position(
     false_position_iter = utils.false_position_iter
     if utils.not_within_bounds(x, x0, x1):
         x = false_position_iter(x0, x1, dx, y0, y1, df, x0)
+    y = f(x, *args)
     for iter in range(maxiter):
-        y = f(x, *args)
         if y > 0:
             x1 = x
             err = y1 = y
@@ -122,6 +122,7 @@ def false_position(
         elif xtol_satisfied or ytol_satisfied:
              return x
         x = false_position_iter(x0, x1, dx, y0, y1, df, x)
+        y = f(x, *args)
     if checkiter: utils.raise_iter_error()
     return x
 
@@ -150,8 +151,8 @@ def bisection(
     if checkbounds: utils.check_bounds(y0, y1)
     bisect = utils.bisect
     if x is None: x = bisect(x0, x1)
+    y = f(x, *args)
     for iter in range(maxiter):
-        y = f(x, *args)
         if y > 0.:
             x1 = x
             y1 = err = y
@@ -170,6 +171,7 @@ def bisection(
         elif xtol_satisfied or ytol_satisfied:
              return x
         x = bisect(x0, x1)
+        y = f(x, *args)
     if checkiter: utils.raise_iter_error()
     return x
 
