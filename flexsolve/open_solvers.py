@@ -8,9 +8,9 @@ from numba.extending import register_jitable
 from flexsolve.bounded_solvers import IQ_interpolation
 from flexsolve import utils
 
-__all__ = ('secant', 'aitken_secant')
+__all__ = ('secant', 'aitken_secant', 'momentum_newton')
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
            checkroot=False, checkiter=True):
     """Secant solver."""
@@ -51,7 +51,7 @@ def secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
     if checkiter: utils.raise_iter_error()
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
                   checkroot=False, checkiter=True):
     """Secant solver with Aitken acceleration."""
@@ -123,3 +123,52 @@ def aitken_secant(f, x0, x1=None, xtol=0., ytol=5e-8, args=(), maxiter=50,
         y0 = y1
     if checkiter: utils.raise_iter_error()
     return x0
+
+@register_jitable(cache=True, forceinline=True)
+def momentum_newton(f, x, xtol=0., ytol=5e-8, args=(), maxiter=50,
+                    checkroot=False, checkiter=True, momentum=0.3):
+    """
+    Newton solver with heavy-ball momentum.
+    
+    Parameters
+    ----------
+    f : Callable
+        Objective function in the form of `f(x, *args)` that returns both the 
+        value and the derivative, `(y, dy/dx)`.
+    momentum : float, optional
+        Fraction of the last step added to the Newton step. Must be between 
+        0 and 1 (exclusive of 1). A value of 0 gives the classical Newton 
+        method. Defaults to 0.3.
+    
+    Notes
+    -----
+    Each iteration is x_{k+1} = x_k - y_k / y'_k + momentum * (x_k - x_{k-1}),
+    with no momentum on the first iteration. For an isolated scalar root, the 
+    classical Newton method (momentum = 0) converges faster; momentum pays off 
+    when the equation changes between steps, as in `momentum_newton_SSI`.
+    
+    References
+    ----------
+    [1] Xiao, A.; Sun, S. A Fast Combined Momentumed Newton-SSI Solver for 
+    Multicomponent Phase Equilibrium PT Flash Calculation. ICCS 2026, 
+    LNCS 16783, 3-16.
+    
+    """
+    if checkroot: utils.check_tols(xtol, ytol)
+    abs_ = abs
+    y, dydx = f(x, *args)
+    if abs_(y) < ytol: return x
+    dx = 0. # No momentum on first iteration
+    for iter in range(maxiter):
+        if dydx == 0.: utils.raise_slope_error()
+        dx = momentum * dx - y / dydx # Newton step plus a fraction of the last step
+        x = x + dx
+        y, dydx = f(x, *args)
+        xtol_satisfied = abs_(dx) < xtol
+        ytol_satisfied = abs_(y) < ytol
+        if checkroot:
+            if ytol_satisfied and xtol_satisfied: return x
+        elif ytol_satisfied or xtol_satisfied: 
+            return x
+    if checkiter: utils.raise_iter_error()
+    return x

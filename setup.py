@@ -4,13 +4,13 @@ Created on Sat Nov 18 16:17:00 2017
 
 @author: Yoel Cortes-Pena
 """
-from distutils.core import setup
+from setuptools import setup
 
 setup(
     name='flexsolve',
     packages=['flexsolve'],
     license='MIT',
-    version='0.5.11',
+    version='0.5.12',
     description='Flexible function solvers',
     long_description=open('README.rst').read(),
     author='Yoel Cortes-Pena',

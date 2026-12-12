@@ -48,6 +48,10 @@ Flexsolve solvers can solve a variety of specifications:
 
   * **aitken**: Aitken-Steffensen accelerated iteration method.
 
+* Solve x and s where f(x, s) = x and fs(s, x) = 0 (iterative with a coupled scalar equation):
+
+  * **momentum_newton_SSI**: Combined momentumed Newton and successive substitution iteration method (e.g., for flash calculations, where fs is the Rachford-Rice equation).
+
 * Solve x where f(x) = 0 and x0 < x < x1 (bounded):
 
   * **bisection**: Simple bisection method
@@ -61,6 +65,8 @@ Flexsolve solvers can solve a variety of specifications:
   * **secant**: Simple secant method.
 
   * **aitken_secant**: Secant method with Aitken acceleration.
+
+  * **momentum_newton**: Newton method with heavy-ball momentum. The objective function must return both the value and the derivative.
 
 Parameters for each solver are pretty consitent and straight forward:
 

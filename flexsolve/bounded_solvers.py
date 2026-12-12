@@ -17,7 +17,7 @@ __all__ = (
 
 # %% Tools
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def find_bracket(
         f: Callable, 
         x0: float,
@@ -74,7 +74,7 @@ def find_bracket(
     
 # %% Solvers
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def false_position(
         f: Callable,
         x0: float, 
@@ -126,7 +126,7 @@ def false_position(
     if checkiter: utils.raise_iter_error()
     return x
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def bisection(
         f: Callable,
         x0: float, 
@@ -175,7 +175,7 @@ def bisection(
     if checkiter: utils.raise_iter_error()
     return x
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def IQ_interpolation(
         f: Callable,
         x0: float, 

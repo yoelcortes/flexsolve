@@ -17,6 +17,7 @@ __all__ = ('fixed_point',
            'conditional_aitken',
            'anderson',
            'conditional_anderson',
+           'momentum_newton_SSI',
 ) 
 
 iteration_history = []
@@ -61,7 +62,7 @@ def GPacceleration(
     if checkiter: utils.raise_iter_error()
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def fixed_point(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
                 checkconvergence=True, convergenceiter=0, subset=0, *, rtol=0):
     """Iterative fixed-point solver."""
@@ -82,7 +83,7 @@ def fixed_point(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     if checkiter: utils.raise_iter_error()
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def conditional_fixed_point(f, x):
     """Conditional iterative fixed-point solver."""
     x0 = x1 = x
@@ -92,7 +93,7 @@ def conditional_fixed_point(f, x):
         x0 = x1
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def wegstein(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
              checkconvergence=True, convergenceiter=0, subset=0, *, 
              lb=-float('inf'), ub=float('inf'), rtol=0, exp=1.0):
@@ -122,7 +123,7 @@ def wegstein(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     if checkiter: utils.raise_iter_error()
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def conditional_wegstein(f, x, lb=-float('inf'), ub=float('inf'), exp=0.5):
     """Conditional iterative Wegstein solver."""
     x0 = x
@@ -141,7 +142,7 @@ def conditional_wegstein(f, x, lb=-float('inf'), ub=float('inf'), exp=0.5):
         g0 = g1
     return x1
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def aitken(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
            checkconvergence=True, convergenceiter=0, subset=0, *, rtol=0):
     """Iterative Aitken solver."""
@@ -170,7 +171,7 @@ def aitken(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     if checkiter: utils.raise_iter_error()
     return x
 
-@register_jitable(cache=True)
+@register_jitable(cache=True, forceinline=True)
 def conditional_aitken(f, x):
     """Conditional iterative Aitken solver."""
     condition = True
@@ -289,3 +290,86 @@ def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'),
         gk = g1
         rk = r1
     return gk.reshape(shape)
+
+@register_jitable(cache=True, forceinline=True)
+def momentum_newton_SSI(f, fs, x, s, xtol=5e-8, ytol=5e-8, args=(), maxiter=50, 
+                        checkiter=True, checkconvergence=True, convergenceiter=0, 
+                        subset=0, *, rtol=0, momentum=0.3, newtoniter=1):
+    """
+    Combined momentumed Newton and successive substitution iteration (SSI)
+    solver. Solve x and s where f(x, s) = x and fs(s, x) = 0.
+    
+    Parameters
+    ----------
+    f : Callable
+        Successive substitution function in the form of `f(x, s, *args)` that 
+        returns the next guess of `x`.
+    fs : Callable
+        Coupled scalar equation in the form of `fs(s, x, *args)` that returns
+        both the value and the derivative with respect to `s`, `(y, dy/ds)`.
+    x : float or array
+        Initial guess of the fixed-point variable.
+    s : float
+        Initial guess of the coupled scalar variable.
+    xtol : float, optional
+        Solver stops when the change in `x` is within `xtol` (or within `rtol`
+        relative to `x`) and `fs` is within `ytol`. Defaults to 5e-8.
+    ytol : float, optional
+        Tolerance on the coupled scalar equation. Defaults to 5e-8.
+    momentum : float, optional
+        Fraction of the last step in `s` added to the Newton step. Must be 
+        between 0 and 1 (exclusive of 1). A value of 0 gives the classical 
+        combined Newton-SSI method. Defaults to 0.3.
+    newtoniter : int, optional
+        Maximum number of momentumed Newton steps per substitution. Defaults 
+        to 1.
+    
+    Returns
+    -------
+    x : float or array
+    s : float
+    
+    Notes
+    -----
+    Each iteration takes `newtoniter` momentumed Newton steps on `s`,
+    s_{k+1} = s_k - y_k / y'_k + momentum * (s_k - s_{k-1}), followed by one 
+    substitution, x_{k+1} = f(x_k, s_{k+1}). The momentum is carried across 
+    substitutions, which is what accelerates convergence; solving `fs` to 
+    completion at every substitution (large `newtoniter`) only adds function 
+    evaluations.
+    
+    In a PT flash, `x` are the partition coefficients, `s` is the vapor 
+    fraction, `fs` is the Rachford-Rice equation, and `f` updates the 
+    partition coefficients from the fugacity coefficients of each phase.
+    
+    References
+    ----------
+    [1] Xiao, A.; Sun, S. A Fast Combined Momentumed Newton-SSI Solver for 
+    Multicomponent Phase Equilibrium PT Flash Calculation. ICCS 2026, 
+    LNCS 16783, 3-16.
+    
+    """
+    errors = np.zeros(convergenceiter)
+    fixedpoint_converged = utils.fixedpoint_converged
+    abs_ = abs
+    ds = 0. # No momentum on first iteration
+    for iter in range(maxiter):
+        for newton in range(newtoniter):
+            y, dyds = fs(s, x, *args)
+            ytol_satisfied = abs_(y) < ytol
+            if newton and ytol_satisfied: break # Always step once to carry momentum
+            if dyds == 0.: utils.raise_slope_error()
+            ds = momentum * ds - y / dyds # Newton step plus a fraction of the last step
+            s = s + ds
+        x1 = f(x, s, *args)
+        e = np.abs(x1 - x)
+        if ytol_satisfied and fixedpoint_converged(x, e, xtol, rtol, subset): return x1, s
+        if convergenceiter:
+            mean = utils.mean(e)
+            if iter > convergenceiter and mean > errors.mean():
+                if checkconvergence: utils.raise_convergence_error()
+                else: return x1, s
+            errors[iter % convergenceiter] = mean # Ring buffer of recent errors
+        x = x1
+    if checkiter: utils.raise_iter_error()
+    return x, s

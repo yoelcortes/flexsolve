@@ -258,3 +258,6 @@ def check_tols(xtol, ytol): # pragma: no cover
 def check_bounds(y0, y1): # pragma: no cover
     if y0 * y1 > 0.:
         raise ValueError('f(x0) and f(x1) must have opposite signs')
+@njit(cache=True)
+def raise_slope_error(): # pragma: no cover
+    raise RuntimeError('derivative is zero; root could not be solved')
