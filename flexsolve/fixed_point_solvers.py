@@ -191,7 +191,7 @@ def conditional_aitken(f, x):
 def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
              checkconvergence=True, convergenceiter=0, subset=0, *, 
              lb=-float('inf'), ub=float('inf'), rtol=0, memory=5, 
-             damping=1.0, rcond=1e-12):
+             damping=1.0, rcond=1e-12, filtering=0., restart=float('inf')):
     """
     Iterative solver with Type II Anderson acceleration.
     
@@ -206,6 +206,15 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     rcond : float, optional
         Cut-off ratio for small singular values in the least-squares 
         problem. Defaults to 1e-12.
+    filtering : float, optional
+        Sine of the smallest angle allowed between a residual difference 
+        and the span of the newer ones. Residual differences below this 
+        angle are left out of the extrapolation. A value of 0 means no 
+        filtering. Defaults to 0.
+    restart : float, optional
+        An extrapolation is rejected when the norm of the residual grows by 
+        more than this factor; the history is cleared and a plain fixed-point 
+        step is taken instead. Defaults to infinity (no restart).
     
     Notes
     -----
@@ -214,13 +223,17 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     differences of the last `memory` residuals (r = f(x) - x). The next guess 
     is x_{k+1} = g_k - dG_k gamma - (1 - damping) (r_k - dR_k gamma), where 
     dG_k holds the differences of the last `memory` function evaluations.
-    If a function evaluation fails, the history is reset and a plain 
-    fixed-point step is taken instead.
+    If a function evaluation fails or the residual grows by more than the 
+    `restart` factor, the history is cleared and a plain fixed-point step 
+    is taken instead.
     
     References
     ----------
     [1] Walker, H. F.; Ni, P. Anderson Acceleration for Fixed-Point 
     Iterations. SIAM J. Numer. Anal. 2011, 49 (4), 1715-1735.
+    
+    [2] Pollock, S.; Rebholz, L. G. Filtering for Anderson Acceleration. 
+    SIAM J. Sci. Comput. 2023, 45 (4), A1571-A1590.
     
     """
     shape = x.shape
@@ -229,14 +242,14 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     gk = f(xk.reshape(shape), *args).astype(np.float64).ravel()
     rk = gk - xk
     n = xk.size
-    dG = np.zeros((memory, n))
+    dG = np.zeros((memory, n)) # Newest first
     dR = np.zeros((memory, n))
     count = 0
     fixedpoint_converged = utils.fixedpoint_converged
     for iter in range(maxiter):
         e = np.abs(rk)
         if fixedpoint_converged(xk, e, xtol, rtol, subset): return gk.reshape(shape)
-        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub)
+        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub, filtering)
         try: 
             g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
         except: # pragma: no cover
@@ -244,9 +257,15 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
             x1 = gk.copy()
             g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
         r1 = g1 - x1
-        i = count % memory
-        dG[i] = g1 - gk
-        dR[i] = r1 - rk
+        if count and np.sqrt(r1 @ r1) > restart * np.sqrt(rk @ rk):
+            count = 0 # Reject the extrapolation and reset history
+            x1 = gk.copy()
+            g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
+            r1 = g1 - x1
+        dG[1:] = dG[:-1].copy()
+        dR[1:] = dR[:-1].copy()
+        dG[0] = g1 - gk
+        dR[0] = r1 - rk
         count += 1
         xk = x1
         gk = g1
@@ -261,7 +280,8 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     return gk.reshape(shape) # Last function evaluation (consistent with fixed_point)
 
 def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'), 
-                         memory=5, damping=1.0, rcond=1e-12):
+                         memory=5, damping=1.0, rcond=1e-12, 
+                         filtering=0., restart=float('inf')):
     """Conditional iterative solver with Type II Anderson acceleration."""
     shape = x.shape
     xk = x.astype(np.float64).ravel()
@@ -269,11 +289,11 @@ def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'),
     gk = gk.astype(np.float64).ravel()
     rk = gk - xk
     n = xk.size
-    dG = np.zeros((memory, n))
+    dG = np.zeros((memory, n)) # Newest first
     dR = np.zeros((memory, n))
     count = 0
     while condition:
-        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub)
+        x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub, filtering)
         try: 
             g1, condition = f(x1.reshape(shape))
         except: # pragma: no cover
@@ -282,9 +302,16 @@ def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'),
             g1, condition = f(x1.reshape(shape))
         g1 = g1.astype(np.float64).ravel()
         r1 = g1 - x1
-        i = count % memory
-        dG[i] = g1 - gk
-        dR[i] = r1 - rk
+        if condition and count and np.sqrt(r1 @ r1) > restart * np.sqrt(rk @ rk):
+            count = 0 # Reject the extrapolation and reset history
+            x1 = gk.copy()
+            g1, condition = f(x1.reshape(shape))
+            g1 = g1.astype(np.float64).ravel()
+            r1 = g1 - x1
+        dG[1:] = dG[:-1].copy()
+        dR[1:] = dR[:-1].copy()
+        dG[0] = g1 - gk
+        dR[0] = r1 - rk
         count += 1
         xk = x1
         gk = g1

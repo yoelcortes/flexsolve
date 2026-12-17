@@ -176,18 +176,31 @@ def array_aitken_iter(x, gg, dxg, dgg_g):
 # Anderson
 
 @njit(cache=True)
-def anderson_iter(xk, gk, rk, dG, dR, mk, damping, rcond, lb, ub):
+def anderson_iter(xk, gk, rk, dG, dR, mk, damping, rcond, lb, ub, filtering=0.):
     """
     Return next guess according to Type II Anderson acceleration 
     (Walker & Ni, 2011). Rows of `dG` and `dR` are differences between 
-    consecutive function evaluations and residuals, respectively; only the
-    first `mk` rows are used.
+    consecutive function evaluations and residuals, respectively, ordered
+    from newest to oldest; only the first `mk` rows are used. Rows of `dR` 
+    that are nearly a linear combination of newer rows are left out 
+    (angle filtering; Pollock & Rebholz, 2023).
     
     """
     if mk:
+        mk = min(mk, xk.size) # More differences than unknowns are always linearly dependent
         dRk = dR[:mk]
+        dGk = dG[:mk]
+        if filtering and mk > 1:
+            # The diagonal of R is the length of each row of dR that is 
+            # orthogonal to the newer rows; its ratio to the full length
+            # is the sine of the angle to the span of the newer rows.
+            R = np.linalg.qr(dRk.T)[1]
+            keep = np.abs(np.diag(R)) >= filtering * np.sqrt((dRk * dRk).sum(axis=1))
+            keep[0] = True # Always use the newest
+            dRk = dRk[keep]
+            dGk = dGk[keep]
         gamma = np.linalg.lstsq(dRk.T, rk, rcond)[0]
-        x = gk - gamma @ dG[:mk]
+        x = gk - gamma @ dGk
         if damping != 1.0: x -= (1. - damping) * (rk - gamma @ dRk)
     else:
         x = xk + damping * rk
