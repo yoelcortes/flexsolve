@@ -62,9 +62,14 @@ def GPacceleration(
     if checkiter: utils.raise_iter_error()
     return x1
 
+@register_jitable(cache=True)
+def evaluate(f, x, args):
+    # Numba cannot unpack arguments within try/except blocks
+    return f(x, *args)
+
 @register_jitable(cache=True, forceinline=True)
 def fixed_point(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
-                checkconvergence=True, convergenceiter=0, subset=0, *, rtol=0):
+                checkconvergence=True, convergenceiter=0, subset=0, rtol=0):
     """Iterative fixed-point solver."""
     x0 = x1 = x
     errors = np.zeros(convergenceiter)
@@ -95,7 +100,7 @@ def conditional_fixed_point(f, x):
 
 @register_jitable(cache=True, forceinline=True)
 def wegstein(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
-             checkconvergence=True, convergenceiter=0, subset=0, *, 
+             checkconvergence=True, convergenceiter=0, subset=0, 
              lb=-float('inf'), ub=float('inf'), rtol=0, exp=1.0):
     """Iterative Wegstein solver."""
     errors = np.zeros(convergenceiter)
@@ -105,10 +110,10 @@ def wegstein(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     fixedpoint_converged = utils.fixedpoint_converged
     for iter in range(maxiter):
         dx = x1 - x0
-        try: g1 = f(x1, *args)
+        try: g1 = evaluate(f, x1, args)
         except: # pragma: no cover
             x1 = g0
-            g1 = f(x1, *args)
+            g1 = evaluate(f, x1, args)
         e = np.abs(g1 - x1)
         if fixedpoint_converged(x1, e, xtol, rtol, subset): return g1
         x0 = x1
@@ -144,17 +149,17 @@ def conditional_wegstein(f, x, lb=-float('inf'), ub=float('inf'), exp=0.5):
 
 @register_jitable(cache=True, forceinline=True)
 def aitken(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
-           checkconvergence=True, convergenceiter=0, subset=0, *, rtol=0):
+           checkconvergence=True, convergenceiter=0, subset=0, rtol=0):
     """Iterative Aitken solver."""
     gg = x
     errors = np.zeros(convergenceiter)
     aitken_iter = utils.aitken_iter
     fixedpoint_converged = utils.fixedpoint_converged
     for iter in range(maxiter):
-        try: g = f(x, *args)
+        try: g = evaluate(f, x, args)
         except: # pragma: no cover
             x = gg
-            g = f(x, *args)
+            g = evaluate(f, x, args)
         dxg = x - g
         e = np.abs(dxg)
         if fixedpoint_converged(x, e, xtol, rtol, subset): return g
@@ -181,15 +186,16 @@ def conditional_aitken(f, x):
         try:
             g, condition = f(x)
         except: # pragma: no cover
-            x = gg.copy()
+            x = gg
             g, condition = f(x)
         if not condition: return g
         gg, condition = f(g)
         x = aitken_iter(x, gg, x - g, gg - g)
     return x
 
+@register_jitable(cache=True, forceinline=True)
 def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
-             checkconvergence=True, convergenceiter=0, subset=0, *, 
+             checkconvergence=True, convergenceiter=0, subset=0, 
              lb=-float('inf'), ub=float('inf'), rtol=0, memory=5, 
              damping=1.0, rcond=1e-12, filtering=0., restart=float('inf')):
     """
@@ -251,11 +257,11 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
         if fixedpoint_converged(xk, e, xtol, rtol, subset): return gk.reshape(shape)
         x1 = utils.anderson_iter(xk, gk, rk, dG, dR, min(count, memory), damping, rcond, lb, ub, filtering)
         try: 
-            g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
+            g1 = evaluate(f, x1.reshape(shape), args).astype(np.float64).ravel()
         except: # pragma: no cover
             count = 0 # Reset history
             x1 = gk.copy()
-            g1 = f(x1.reshape(shape), *args).astype(np.float64).ravel()
+            g1 = evaluate(f, x1.reshape(shape), args).astype(np.float64).ravel()
         r1 = g1 - x1
         if count and np.sqrt(r1 @ r1) > restart * np.sqrt(rk @ rk):
             count = 0 # Reject the extrapolation and reset history
@@ -279,6 +285,7 @@ def anderson(f, x, xtol=5e-8, args=(), maxiter=50, checkiter=True,
     if checkiter: utils.raise_iter_error()
     return gk.reshape(shape) # Last function evaluation (consistent with fixed_point)
 
+@register_jitable(cache=True, forceinline=True)
 def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'), 
                          memory=5, damping=1.0, rcond=1e-12, 
                          filtering=0., restart=float('inf')):
@@ -321,7 +328,7 @@ def conditional_anderson(f, x, lb=-float('inf'), ub=float('inf'),
 @register_jitable(cache=True, forceinline=True)
 def momentum_newton_SSI(f, fs, x, s, xtol=5e-8, ytol=5e-8, args=(), maxiter=50, 
                         checkiter=True, checkconvergence=True, convergenceiter=0, 
-                        subset=0, *, rtol=0, momentum=0.3, newtoniter=1):
+                        subset=0, rtol=0, momentum=0.3, newtoniter=1):
     """
     Combined momentumed Newton and successive substitution iteration (SSI)
     solver. Solve x and s where f(x, s) = x and fs(s, x) = 0.

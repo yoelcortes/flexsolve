@@ -141,3 +141,6 @@ def test_momentum_newton_SSI_scalar():
     x, s = flx.momentum_newton_SSI(f, fs, 3., 6., xtol=1e-10, ytol=1e-10, maxiter=500)
     assert_allclose(x, 3.225240462791775, rtol=1e-8)
     assert_allclose(s, 2. * x, rtol=1e-8)
+    x, s = njit(flx.momentum_newton_SSI)(njit(f), njit(fs), 3., 6., xtol=1e-10, ytol=1e-10, maxiter=500)
+    assert_allclose(x, 3.225240462791775, rtol=1e-8)
+    assert_allclose(s, 2. * x, rtol=1e-8)

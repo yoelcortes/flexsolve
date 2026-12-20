@@ -48,6 +48,12 @@ Flexsolve solvers can solve a variety of specifications:
 
   * **aitken**: Aitken-Steffensen accelerated iteration method.
 
+  * **anderson**: Anderson's accelerated iteration method.
+
+* Solve x where f(x, t) = x at t = 1 by following the solution from an easier problem at a smaller t (homotopy continuation):
+
+  * **homotopy_continuation**: Predictor-corrector method with adaptive step length. The corrector is any of the iterative solvers.
+
 * Solve x and s where f(x, s) = x and fs(s, x) = 0 (iterative with a coupled scalar equation):
 
   * **momentum_newton_SSI**: Combined momentumed Newton and successive substitution iteration method (e.g., for flash calculations, where fs is the Rachford-Rice equation).
@@ -130,13 +136,13 @@ help us relate the points to the curve (not an actual interval):
     >>> p = flx.Profiler(f)
     >>> x_guess = -5
     >>> flx.aitken_secant(p, x_guess)
-    3.22524046279178
+    3.225240462435933
     >>> p.archive('Aitken')
     >>> flx.secant(p, x_guess)
-    3.2252404627918057
+    3.22524046279178
     >>> p.archive('Secant')
     >>> opt.newton(p, x_guess)
-    3.2252404627918065
+    np.float64(3.2252404627918065)
     >>> p.archive('[Scipy] Newton')
     >>> p.plot(r'$f(x) = 0 = x^3 + 2 \cdot x - 40$')
 

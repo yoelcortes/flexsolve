@@ -1,4 +1,5 @@
 pytest-cov
 numba
+scipy
 coveralls
 pyglet

@@ -43,12 +43,12 @@ def pick_best_solution(xys):
 def mean(x):
     return np.mean(x) if isinstance(x, Iterable) and x.ndim else x
 
-@njit(cache=True)
-def scalar_mean(x): return x
-
 @overload(mean)
 def jit_mean(x): # pragma: no cover
-    return np.mean if isinstance(x, types.Array) and x.ndim else scalar_mean
+    if isinstance(x, types.Array) and x.ndim:
+        return lambda x: np.mean(x)
+    else:
+        return lambda x: x
 
 # Fixed point
 
@@ -59,11 +59,11 @@ def fixedpoint_converged(x, dx, xtol, rtol, subset=0):
         return scalar_fixedpoint_converged(x, dx, xtol, rtol)
 
 @overload(fixedpoint_converged, jit_options=dict(cache=True))
-def jit_fixedpoint_converged(x, dx, xtol, rtol): # pragma: no cover
+def jit_fixedpoint_converged(x, dx, xtol, rtol, subset=0): # pragma: no cover
     if isinstance(dx, types.Array) and dx.ndim:
-        return array_fixedpoint_converged
+        return lambda x, dx, xtol, rtol, subset=0: array_fixedpoint_converged(x, dx, xtol, rtol, subset)
     else:
-        return scalar_fixedpoint_converged
+        return lambda x, dx, xtol, rtol, subset=0: scalar_fixedpoint_converged(x, dx, xtol, rtol)
 
 @njit(cache=True)
 def scalar_fixedpoint_converged(x, dx, xtol, rtol):
@@ -75,15 +75,8 @@ def array_fixedpoint_converged(x, dx, xtol, rtol, subset):
     if subset: 
         x = x[:subset]
         dx = dx[:subset]
-    for i in range(x.size):
-        xi = x.flat[i]
-        dxi = dx.flat[i]
-        if dxi > xtol:
-            if xi < xtol: 
-                xi = xtol
-            if dxi / xi > rtol:
-                return False
-    return True
+    # Relative errors are with respect to magnitudes of at least xtol
+    return (dx <= np.maximum(xtol, rtol * np.maximum(np.abs(x), xtol))).all()
 
 # Wegstein
 
@@ -96,9 +89,9 @@ def wegstein_iter(x, dx, g1, g0, lb, ub, exp):
 @overload(wegstein_iter, jit_options=dict(cache=True))
 def jit_wegstein_iter(x, dx, g1, g0, lb, ub, exp):  # pragma: no cover
     if isinstance(x, types.Array) and x.ndim:
-        return array_wegstein_iter  
+        return lambda x, dx, g1, g0, lb, ub, exp: array_wegstein_iter(x, dx, g1, g0, lb, ub, exp)
     else:
-        return scalar_wegstein_iter
+        return lambda x, dx, g1, g0, lb, ub, exp: scalar_wegstein_iter(x, dx, g1, g0, lb, ub, exp)
 
 @njit(f64(f64, f64, f64, f64, f64, f64, f64), cache=True)
 def scalar_wegstein_iter(x, dx, g1, g0, lb, ub, exp):
@@ -148,9 +141,9 @@ def aitken_iter(x, gg, dxg, dgg_g):
 @overload(aitken_iter, jit_options=dict(cache=True))
 def jit_aitken_iter(x, gg, dxg, dgg_g):  # pragma: no cover
     if isinstance(x, types.Array) and x.ndim:
-        return array_aitken_iter
+        return lambda x, gg, dxg, dgg_g: array_aitken_iter(x, gg, dxg, dgg_g)
     else:
-        return scalar_aitken_iter
+        return lambda x, gg, dxg, dgg_g: scalar_aitken_iter(x, gg, dxg, dgg_g)
 
 
 @njit(f64(f64, f64, f64, f64), cache=True)

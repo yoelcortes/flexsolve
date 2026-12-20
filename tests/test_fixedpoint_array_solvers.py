@@ -158,6 +158,23 @@ def test_anderson_array_solver():
                          'Anderson damped': 10}
     
   
+def test_fixedpoint_array_solvers_within_jit():
+    # Fixed-point solvers must compile when called from JIT compiled functions.
+    for solver in (flx.wegstein, flx.aitken, flx.fixed_point, flx.anderson):
+        solve = njit(lambda x: solver(f, x, xtol=5e-8, maxiter=200, convergenceiter=4))
+        assert_allclose(solve(feed), real_solution)
+    
+    @njit
+    def f_conditional(x):
+        y = f(x)
+        condition = (np.abs(y - x) >= 5e-8).any()
+        return y, condition
+    
+    for solver in (flx.conditional_wegstein, flx.conditional_aitken, 
+                   flx.conditional_fixed_point, flx.conditional_anderson):
+        solve = njit(lambda x: solver(f_conditional, x))
+        assert_allclose(solve(feed), real_solution)
+
 def test_conditional_fixedpoint_array_solvers():
     original_feed = feed.copy()
     

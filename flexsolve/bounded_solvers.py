@@ -193,6 +193,7 @@ def IQ_interpolation(
     """Inverse quadratic interpolation solver."""
     if checkroot: utils.check_tols(xtol, ytol)
     abs_ = abs
+    y = 1e32 # Defined on every path for numba; replaced before use
     if x is None:
         guess_x = True
         x = 1e32

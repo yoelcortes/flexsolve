@@ -245,9 +245,9 @@ def test_scalar_solvers():
         )
     else:
         summary_values = np.array(
-            [[68, 66, 49, 42],
-             [ 9, 11, 28, 35],
-             [ 6,  8, 15, 18]]
+            [[68, 66, 51, 42],
+             [ 9, 11, 26, 35],
+             [ 6,  8, 13, 18]]
         )
     summary_array = test_problems.summary_array(solvers, tol=1e-10, solver_kwargs=kwargs)
     assert np.allclose(summary_array, summary_values)
@@ -293,6 +293,22 @@ def test_scalar_solvers():
 #         results[:, i] = [passed_cases, failed_cases, failed_problems]
 #     assert np.allclose(results, summary_values) 
    
+def test_fixedpoint_scalar_solvers_within_jit():
+    # Fixed-point solvers must compile when called from JIT compiled functions.
+    f = njit(lambda x, a: (40. - a * x)**(1. / 3.))
+    for solver in (flx.fixed_point, flx.wegstein, flx.aitken):
+        solve = njit(lambda x: solver(f, x, 1e-9, (2.,), rtol=1e-9))
+        assert abs(solve(3.) - 3.2252404628) < 1e-8
+    
+    @njit
+    def f_conditional(x):
+        y = (40. - 2. * x)**(1. / 3.)
+        return y, abs(y - x) >= 1e-9
+    
+    for solver in (flx.conditional_fixed_point, flx.conditional_wegstein, flx.conditional_aitken):
+        solve = njit(lambda x: solver(f_conditional, x))
+        assert abs(solve(3.) - 3.2252404628) < 1e-8
+
 if __name__ == '__main__':
     df_results = test_problems.results_df(solvers,
                                       tol=1e-10,
