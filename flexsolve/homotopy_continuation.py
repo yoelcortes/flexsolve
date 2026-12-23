@@ -219,7 +219,7 @@ def follow_path(
             if s == 0. or step < minstep: # No solution to go back to or step too small
                 raise RuntimeError(
                     f'homotopy continuation failed at a homotopy parameter of {t:.3g}'
-                ) from error
+                )
             s -= step # Half the step from the last solution
             rejected = True
             continue

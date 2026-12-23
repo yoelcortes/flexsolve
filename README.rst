@@ -74,6 +74,10 @@ Flexsolve solvers can solve a variety of specifications:
 
   * **momentum_newton**: Newton method with heavy-ball momentum. The objective function must return both the value and the derivative.
 
+* Solve x where f(x) = 0 and x is an array (quasi-Newton):
+
+  * **schubert**: Schubert's method for systems of nonlinear equations with a sparse Jacobian (Broyden's method when all elements of the Jacobian may change).
+
 Parameters for each solver are pretty consitent and straight forward:
 
 * **f**: objective function in the form of `f(x, *args)`.
